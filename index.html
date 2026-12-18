@@ -1,0 +1,143 @@
+
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="NeurIPS 2025 LogitGap 论文解读。用可操作的排名图、公式和反例理解后置分布外检测。">
+<meta name="color-scheme" content="dark light">
+<title>LogitGap · 分布外检测方法解读</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="main.css">
+<script src="lab.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">跳到正文</a>
+<header class="top">
+  <div class="frame nav">
+    <a class="wordmark" href="#main"><img src="icon.svg" alt="" width="30" height="30">LogitGap</a>
+    <nav aria-label="页面导航">
+      <a href="#method">方法</a><a href="#lab">交互</a><a href="#evidence">论文结果</a>
+    </nav>
+    <a class="nav-paper" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">论文原文</a>
+  </div>
+</header>
+<main id="main">
+<section class="hero frame" aria-labelledby="hero-title">
+  <div class="intro">
+    <p class="tag">NEURIPS 2025 <span>课程论文解读</span></p>
+    <h1 id="hero-title">分类器何时<br>应该<span>拒绝</span>？</h1>
+    <p class="paper-title" lang="en">Revisiting Logit Distributions for Reliable Out-of-Distribution Detection</p>
+    <p class="hero-copy">从最大 logit 与其余类别的距离出发，理解一个无需重新训练分类器的分布外检测方法。</p>
+    <div class="actions">
+      <a class="button primary" href="#lab">打开交互演示</a>
+      <a class="button ghost" href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf">阅读论文 PDF</a>
+    </div>
+  </div>
+  <figure class="hero-visual">
+    <div class="hero-plot-title"><span>排序后的 logits</span><span>构造示例</span></div>
+    <svg viewBox="0 0 490 275" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="两条 logit 序列的最大值相同，青色曲线在第一名后下降更快，琥珀色尾部更低">
+      <defs><pattern id="grid" width="50" height="44" patternUnits="userSpaceOnUse"><path d="M50 0H0V44" fill="none" stroke="#2a3d47" stroke-width="1"/></pattern></defs>
+      <rect x="47" y="18" width="411" height="209" fill="url(#grid)"/>
+      <path d="M47 18V227H458M47 140H458" fill="none" stroke="#52656e"/>
+      <path d="M47 31 L128 84 L210 98 L292 112 L374 126 L456 140 L456 140 L374 140 L292 140 L210 140 L128 140 L47 140Z" fill="#81f0ce" opacity=".08"/>
+      <path d="M47 31L128 44L210 58L292 126L374 168L456 208" fill="none" stroke="#f8bc75" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="round"/>
+      <path d="M47 31L128 84L210 98L292 112L374 126L456 140" fill="none" stroke="#81f0ce" stroke-width="3.5" stroke-linejoin="round"/>
+      <g fill="#81f0ce"><circle cx="47" cy="31" r="4.5"/><circle cx="128" cy="84" r="4"/><circle cx="210" cy="98" r="4"/><circle cx="292" cy="112" r="4"/><circle cx="374" cy="126" r="4"/><circle cx="456" cy="140" r="4"/></g>
+      <g fill="#f8bc75"><circle cx="128" cy="44" r="3.5"/><circle cx="210" cy="58" r="3.5"/><circle cx="292" cy="126" r="3.5"/><circle cx="374" cy="168" r="3.5"/><circle cx="456" cy="208" r="3.5"/></g>
+      <g fill="#a8bec7" font-size="15" font-family="ui-monospace, monospace"><text x="20" y="37">8</text><text x="20" y="145">0</text><text x="9" y="212">−5</text><text x="43" y="251">1</text><text x="124" y="251">2</text><text x="206" y="251">3</text><text x="288" y="251">4</text><text x="370" y="251">5</text><text x="452" y="251">6</text></g>
+    </svg>
+    <figcaption><span class="key a">样本 A</span><span class="key b">样本 B</span><span class="rank-label">横轴为名次</span></figcaption>
+  </figure>
+</section>
+<div class="light">
+<section class="frame section" id="method" aria-labelledby="method-title">
+  <div class="section-intro"><p class="eyebrow">方法拆解</p><h2 id="method-title">让分类器多做一次接受判断</h2>
+  <p>分类器总会给出最高分的已知类别。输入来自训练分布之外时，这个排名依然存在。LogitGap 从完整输出中提取一个额外的接受分数。</p></div>
+  <ol class="pipeline" aria-label="后置检测流程图">
+    <li><strong>输入</strong><span>提交测试图像</span></li>
+    <li><strong>固定分类器</strong><span>输出 K 个 logits</span></li>
+    <li><strong>计算 LogitGap</strong><span>按名次截取并求平均差</span></li>
+    <li><strong>应用阈值</strong><span>接受预测或标记 OOD</span></li>
+  </ol>
+  <div class="explain-grid">
+    <article class="formula-card">
+      <h3>从局部差值到接受分数</h3>
+      <p>给定降序排列的输出 z′，保留前 N 项，设最大值为 m。对第 2 到第 N 项分别做差，再取平均。</p>
+      <div class="formula" aria-label="S N 等于最大 logit 减去第二至第 N 个 logit 的均值">S<sub>N</sub> = <span>1/(N − 1)</span> ∑<sub>j=2</sub><sup>N</sup> (m − z′<sub>j</sub>)<br>= m − mean(z′<sub>2</sub>, …, z′<sub>N</sub>)</div>
+      <p>取 N = K 得到全量版本，取 N = 2 得到前两名之差。分数 S<sub>N</sub> ≥ λ 时判为 ID，也就是接受原分类器预测。</p>
+    </article>
+    <article class="formula-card accent">
+      <h3>逐项增加时会发生什么</h3>
+      <p>第 N + 1 项比已保留的第二至第 N 项都低或相等，所以它与最大值的差不会小于原平均值。</p>
+      <div class="formula" aria-label="相邻两个分数之差的递推式">S<sub>N+1</sub> − S<sub>N</sub><br>= [(m − z′<sub>N+1</sub>) − S<sub>N</sub>] / N ≥ 0</div>
+      <p>单个样本的分数随 N 单调不减。两个样本增加的幅度可以不同，接受分数的相对次序也就可能变化。</p>
+    </article>
+  </div>
+  <details class="derive" open>
+    <summary>为什么 Softmax 和 LogitGap 都会用到其余类别</summary>
+    <p>令 d<sub>j</sub> = m − z′<sub>j</sub>，因此 d<sub>1</sub> = 0。将最大值提出后，温度 T 下的最大 Softmax 概率为 1 / ∑ exp(−d<sub>j</sub>/T)。当所有 d<sub>j</sub>/T 足够小时，一阶展开得到</p>
+    <p class="formula compact">p<sub>max</sub>(T) ≈ 1/K + (K − 1)S<sub>K</sub> / (K²T)</p>
+    <p>这个近似把两种分数联系起来，也给出适用条件。固定温度的 Softmax 仍按指数重新分配各差值的权重，LogitGap 则对保留的差值取算术平均。</p>
+  </details>
+</section>
+<section class="lab-band" id="lab" aria-labelledby="lab-title">
+  <div class="frame section">
+    <div class="section-intro"><p class="eyebrow">交互演示</p><h2 id="lab-title">尾部 logits 可以改变排序</h2>
+    <p>拖动 N 或播放截取过程。图中保留项、平均差与阈值判定会一起更新。以下 6 维向量均为构造样例。</p></div>
+    <div class="lab-panel">
+      <div class="lab-controls">
+        <label>向量对<select id="scenario"><option value="tail">极低尾部导致逆序</option><option value="flat">最大值相同、峰形不同</option><option value="shift">共同平移检验</option></select></label>
+        <label>保留项 N <output id="n-out" for="n-range">3</output><input id="n-range" type="range" min="2" max="6" step="1" value="3"></label>
+        <label>接受阈值 λ <output id="cut-out" for="cut-range">3.5</output><input id="cut-range" type="range" min="0" max="8" step=".1" value="3.5"></label>
+        <button id="play" class="button small" type="button">播放 N 变化</button>
+      </div>
+      <div class="chart-grid">
+        <div class="plot-box"><h3>样本 A 与 B 的排序 logits</h3><div id="rank-chart"></div><div class="plot-legend"><span class="key a">A</span><span class="key b">B</span><span>浅色表示未保留项</span></div></div>
+        <div class="plot-box"><h3>各个 N 的分数轨迹</h3><div id="score-chart"></div><div class="plot-legend"><span>横轴 N</span><span>虚线表示阈值</span></div></div>
+      </div>
+      <div class="sample-results" aria-live="polite">
+        <div><div class="sample-title"><strong class="key a">样本 A</strong><span id="a-label"></span></div><p id="a-arith" class="arith"></p><p id="a-aux" class="aux"></p></div>
+        <div><div class="sample-title"><strong class="key b">样本 B</strong><span id="b-label"></span></div><p id="b-arith" class="arith"></p><p id="b-aux" class="aux"></p></div>
+      </div>
+      <p class="lesson" id="lesson"></p>
+    </div>
+  </div>
+</section>
+<section class="frame section" id="selection">
+  <div class="section-intro"><p class="eyebrow">自适应截取</p><h2>选择 N 时，让候选值在验证阶段比较</h2>
+  <p>论文的固定版本把截取规模设为类别数的 20%。LogitGap* 则用少量 ID 验证输入，并对 ID 特征做插值与噪声扰动，构造代理 OOD。两个集合均经过同一分类头。</p></div>
+  <div class="select-callout">
+    <div><h3>目标项如何化简</h3><p>论文最大化两组样本平均接受分数之差。令 μ<sub>N</sub> 为第 2 至第 N 项的均值。展开后，平均最大 logit 的组间差与 N 无关，选 N 只需比较 μ<sub>N</sub> 的均值差。</p></div>
+    <div class="formula" aria-label="论文式十，选择使代理 OOD 的均值减 ID 的均值最大的 N">N* = argmax<sub>N</sub> [ E<sub>代理 OOD</sub> μ<sub>N</sub> − E<sub>ID</sub> μ<sub>N</sub> ]<small>依据论文式 (9) 与式 (10)</small></div>
+  </div>
+  <p class="note">代理样本影响 N 的选择。实际部署还须校准接受阈值。若新的 OOD 与代理分布差异较大，应重新评估误收率。</p>
+</section>
+<section class="evidence-band" id="evidence" aria-labelledby="evidence-title">
+  <div class="frame section">
+    <div class="section-intro"><p class="eyebrow">论文结果</p><h2 id="evidence-title">平均改善，单个数据集仍有取舍</h2>
+    <p>下表从论文表 1 的零样本部分选取 FPR95。模型为 CLIP ViT-B/16，ID 为 ImageNet。FPR95 是接受 95% ID 时，OOD 被误收的比例。</p></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">OOD 测试集</th><th scope="col">固定 N</th><th scope="col">自适应 N</th><th scope="col">自适应减固定</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">NINCO</th><td>76.83%</td><td>77.42%</td><td class="worse">+0.59 pp</td></tr>
+        <tr><th scope="row">ImageNet-O</th><td>72.35%</td><td>71.95%</td><td class="better">−0.40 pp</td></tr>
+        <tr><th scope="row">ImageNetOOD</th><td>76.37%</td><td>75.40%</td><td class="better">−0.97 pp</td></tr>
+        <tr class="total"><th scope="row">论文报告的平均值</th><td>75.18%</td><td>74.92%</td><td class="better">−0.26 pp</td></tr>
+      </tbody>
+    </table></div>
+    <p class="note">pp 为百分点。固定版使用论文的 20% 设定。NINCO 的误收率略升，说明自适应截取的收益与测试分布有关。<a href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf#page=7">查看论文表 1</a></p>
+    <div class="scope"><strong>页面验证范围</strong><p>本课程项目用可手算的向量验证公式、排名逆序与阈值行为。表内基准来自论文。网页无需 GPU、模型权重或数据下载。</p></div>
+  </div>
+</section>
+<section class="frame section references" id="citation">
+  <p class="eyebrow">引用</p><h2>论文与作者实现</h2>
+  <p>Jiachen Liang, RuiBing Hou, Minyang Hu, Hong Chang, Shiguang Shan, and Xilin Chen. <cite>Revisiting Logit Distributions for Reliable Out-of-Distribution Detection.</cite> NeurIPS 2025.</p>
+  <div class="actions"><a class="button dark" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">会议论文</a><a class="button outline" href="https://github.com/GIT-LJc/LogitGap">作者代码</a></div>
+</section>
+</div>
+</main>
+<footer class="frame footer"><span>深度学习及应用 · 课程 Project Page</span><a href="#main">回到顶部</a></footer>
+</body></html>
+
+
