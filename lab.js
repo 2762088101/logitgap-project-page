@@ -137,6 +137,31 @@ function initLab() {
   scenario.addEventListener("change", () => {stopPlayback(); render();});
   nRange.addEventListener("input", () => {stopPlayback(); render();});
   cutRange.addEventListener("input", render);
+
+  el("reverse").addEventListener("click", () => {
+    stopPlayback();
+    scenario.value = "tail";
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const showEnd = Number(nRange.value) !== 6;
+      nRange.value = showEnd ? "6" : "3";
+      cutRange.value = showEnd ? "6.3" : "3.5";
+      render();
+      return;
+    }
+    nRange.value = "3";
+    cutRange.value = "3.5";
+    render();
+    timer = window.setInterval(() => {
+      const next = Number(nRange.value) + 1;
+      nRange.value = String(next);
+      if (next === 6) {
+        cutRange.value = "6.3";
+        stopPlayback();
+      }
+      render();
+    }, 790);
+  });
+
   play.addEventListener("click", () => {
     if (timer !== null) { stopPlayback(); return; }
     const end = Number(nRange.max);
@@ -159,3 +184,160 @@ function initLab() {
 
 if (typeof document !== "undefined") initLab();
 
+
+
+const proxyData = {
+  id: [[8,4,3,2,1,0],[8,5,4,2,1,0]],
+  near: [[8,7,7,1,-2,-5],[8,6,6,2,-2,-4]],
+  broad: [[8,5,5,4,4,3],[8,6,5,4,3,3]],
+};
+
+function proxyCurve(id, proxy) {
+  function meanTail(rows, n) {
+    const tails = rows.map(row => sorted(row).slice(1,n));
+    return tails.flat().reduce((sum,value)=>sum+value,0)/(rows.length*(n-1));
+  }
+  return Array.from({length:id[0].length-1},(_,i)=>{
+    const n=i+2, known=meanTail(id,n), other=meanTail(proxy,n);
+    return {n, known, other, difference:other-known};
+  });
+}
+
+function initWalkthrough() {
+  const steps=[...document.querySelectorAll("[data-step]")];
+  const host=document.querySelector("#walk-lanes");
+  const caption=document.querySelector("#walk-caption");
+  const play=document.querySelector("#walk-play");
+  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
+  const n=3, threshold=3.5;
+  const ordering=[2,4,0,5,1,3];
+  const lanes=["a","b"].map(key=>{
+    const row=document.createElement("div");
+    row.className="walk-lane is-"+key;
+    const title=document.createElement("div");
+    title.className="walk-lane-head";
+    const name=document.createElement("strong");
+    name.className="key "+key;
+    name.textContent="样本 "+key.toUpperCase();
+    const output=document.createElement("output");
+    title.append(name,output);
+    const track=document.createElement("div");
+    track.className="walk-chips";
+    row.append(title,track);
+    host.append(row);
+    const values=variants.tail[key];
+    const chips=ordering.map((rank,index)=>{
+      const value=values[rank];
+      const chip=document.createElement("div");
+      chip.className="logit-chip";
+      chip.innerHTML='<div class="chip-core"><span></span><small></small></div>';
+      chip.style.setProperty("--fill",Math.round((value+5)/13*100)+"%");
+      chip.querySelector("span").textContent=value<0 ? "−"+Math.abs(value):String(value);
+      chip.style.setProperty("--shift",rank);
+      track.append(chip);
+      return {chip,rank,index};
+    });
+    return {output,values,chips};
+  });
+  const captions=[
+    "按原类别顺序读取六个 logits。两组的最高值都是 8。",
+    "按数值降序重排。A 的第一、二名相差 4，B 只相差 1。",
+    "保留前 3 项。用最大值减去第 2、3 项的均值，A 得 4.5，B 得 1.5。",
+    "在示意阈值 λ = 3.5 下，A 的分数达到阈值，B 的分数低于阈值。",
+  ];
+  let current=1, auto=null;
+  function show(step) {
+    current=step;
+    caption.textContent=captions[step];
+    steps.forEach((button,index)=>button.setAttribute("aria-pressed",String(index===step)));
+    for (const {output,values,chips} of lanes) {
+      const score=gap(values,n);
+      output.textContent=[
+        "max = " + Math.max(...values),
+        "max = " + Math.max(...values),
+        "S₃ = " + score.toFixed(1),
+        accepted(score,threshold) ? "接受 · ID" : "拒绝 · OOD"
+      ][step];
+      for (const {chip,rank,index} of chips) {
+        chip.style.setProperty("--shift",step===0 ? index : rank);
+        chip.classList.toggle("ignored",step>=2 && rank>=n);
+        chip.classList.toggle("winner",step>0 && rank===0);
+        chip.querySelector("small").textContent=step===0 ? "类别 "+String.fromCharCode(65+index) : "#"+(rank+1);
+      }
+    }
+  }
+  function stop() {
+    if (auto!==null) clearInterval(auto);
+    auto=null;
+    play.textContent=reduced.matches ? "下一步" : "播放步骤";
+  }
+  steps.forEach((button,index)=>button.addEventListener("click",()=>{stop(); show(index);}));
+  play.addEventListener("click",()=>{
+    if (reduced.matches) {show((current+1)%steps.length);return;}
+    if(auto!==null){stop();return;}
+    show(0);
+    play.textContent="暂停步骤";
+    auto=setInterval(()=>{
+      show(current+1);
+      if(current===steps.length-1) stop();
+    },1380);
+  });
+  reduced.addEventListener("change",stop);
+  stop();
+  show(1);
+}
+
+function initProxyDemo() {
+  const selector=document.querySelector("#proxy-set");
+  const bars=document.querySelector("#proxy-bars");
+  const detail=document.querySelector("#proxy-detail");
+  const values=document.querySelector("#proxy-values");
+  const domain=[-1,3.5];
+  const proportion=value=>100*(value-domain[0])/(domain[1]-domain[0]);
+  const buttons=Array.from({length:5},(_,i)=>{
+    const choice=document.createElement("button");
+    choice.type="button";
+    choice.className="proxy-choice";
+    choice.innerHTML='<span class="proxy-score"></span><span class="proxy-track"><span class="proxy-column"></span></span><span>N = '+(i+2)+'</span>';
+    choice.addEventListener("click",()=>show(i+2));
+    bars.append(choice);
+    return choice;
+  });
+  let points=[];
+  let best=0;
+  function show(n) {
+    buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(n===i+2)));
+    const selected=points[n-2];
+    const verdict=n===best ? "当前候选使差值最大。" : "本组代理对应的最大差值出现在 N = "+best+"。";
+    detail.innerHTML="<strong>N = "+n+"，组间差 "+selected.difference.toFixed(2)+"</strong><p>代理 OOD 平均 μ<sub>N</sub> "+selected.other.toFixed(2)+"<br>ID 平均 μ<sub>N</sub> "+selected.known.toFixed(2)+"</p><p>"+verdict+"</p>";
+  }
+  function refresh() {
+    const proxy=proxyData[selector.value];
+    points=proxyCurve(proxyData.id,proxy);
+    best=points.reduce((winner,point)=>point.difference>winner.difference ? point:winner).n;
+    points.forEach(({n,difference},i)=>{
+      const choice=buttons[i], column=choice.querySelector(".proxy-column");
+      choice.querySelector(".proxy-score").textContent=difference.toFixed(2);
+      choice.classList.toggle("best",n===best);
+      choice.setAttribute("aria-label","N 等于 "+n+"，组间差 "+difference.toFixed(2)+(n===best ? "，最优":""));
+      column.style.bottom=Math.min(proportion(0),proportion(difference))+"%";
+      column.style.height=Math.max(1,Math.abs(proportion(0)-proportion(difference)))+"%";
+      column.classList.toggle("negative",difference<0);
+    });
+    values.replaceChildren();
+    for (const [name,rows] of [["ID",proxyData.id],["代理 OOD",proxy]]) {
+      const p=document.createElement("p");
+      p.textContent=name+"　"+rows.map(row=>"["+row.join(", ")+"]").join("　");
+      values.append(p);
+    }
+    show(best);
+  }
+  selector.addEventListener("change",refresh);
+  refresh();
+}
+
+if (typeof module !== "undefined") Object.assign(module.exports,{proxyCurve,proxyData});
+if (typeof document !== "undefined") {
+  initWalkthrough();
+  initProxyDemo();
+}

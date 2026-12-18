@@ -8,8 +8,8 @@
 <meta name="color-scheme" content="dark light">
 <title>LogitGap · 分布外检测方法解读</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="main.css">
-<script src="lab.js" defer></script>
+<link rel="stylesheet" href="main.css?v=2">
+<script src="lab.js?v=2" defer></script>
 </head>
 <body>
 <a class="skip" href="#main">跳到正文</a>
@@ -17,7 +17,7 @@
   <div class="frame nav">
     <a class="wordmark" href="#main"><img src="icon.svg" alt="" width="30" height="30">LogitGap</a>
     <nav aria-label="页面导航">
-      <a href="#method">方法</a><a href="#lab">交互</a><a href="#evidence">论文结果</a>
+      <a href="#method">方法</a><a href="#lab">交互</a><a href="#selection">自适应 N</a><a href="#evidence">结果</a>
     </nav>
     <a class="nav-paper" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">论文原文</a>
   </div>
@@ -34,20 +34,16 @@
       <a class="button ghost" href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf">阅读论文 PDF</a>
     </div>
   </div>
-  <figure class="hero-visual">
-    <div class="hero-plot-title"><span>排序后的 logits</span><span>构造示例</span></div>
-    <svg viewBox="0 0 490 275" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="两条 logit 序列的最大值相同，青色曲线在第一名后下降更快，琥珀色尾部更低">
-      <defs><pattern id="grid" width="50" height="44" patternUnits="userSpaceOnUse"><path d="M50 0H0V44" fill="none" stroke="#2a3d47" stroke-width="1"/></pattern></defs>
-      <rect x="47" y="18" width="411" height="209" fill="url(#grid)"/>
-      <path d="M47 18V227H458M47 140H458" fill="none" stroke="#52656e"/>
-      <path d="M47 31 L128 84 L210 98 L292 112 L374 126 L456 140 L456 140 L374 140 L292 140 L210 140 L128 140 L47 140Z" fill="#81f0ce" opacity=".08"/>
-      <path d="M47 31L128 44L210 58L292 126L374 168L456 208" fill="none" stroke="#f8bc75" stroke-width="3" stroke-dasharray="7 5" stroke-linejoin="round"/>
-      <path d="M47 31L128 84L210 98L292 112L374 126L456 140" fill="none" stroke="#81f0ce" stroke-width="3.5" stroke-linejoin="round"/>
-      <g fill="#81f0ce"><circle cx="47" cy="31" r="4.5"/><circle cx="128" cy="84" r="4"/><circle cx="210" cy="98" r="4"/><circle cx="292" cy="112" r="4"/><circle cx="374" cy="126" r="4"/><circle cx="456" cy="140" r="4"/></g>
-      <g fill="#f8bc75"><circle cx="128" cy="44" r="3.5"/><circle cx="210" cy="58" r="3.5"/><circle cx="292" cy="126" r="3.5"/><circle cx="374" cy="168" r="3.5"/><circle cx="456" cy="208" r="3.5"/></g>
-      <g fill="#a8bec7" font-size="15" font-family="ui-monospace, monospace"><text x="20" y="37">8</text><text x="20" y="145">0</text><text x="9" y="212">−5</text><text x="43" y="251">1</text><text x="124" y="251">2</text><text x="206" y="251">3</text><text x="288" y="251">4</text><text x="370" y="251">5</text><text x="452" y="251">6</text></g>
-    </svg>
-    <figcaption><span class="key a">样本 A</span><span class="key b">样本 B</span><span class="rank-label">横轴为名次</span></figcaption>
+  <figure class="hero-visual walkthrough" aria-labelledby="walk-title">
+    <div class="hero-plot-title"><strong id="walk-title">从 logits 到拒识</strong><span>构造样例</span></div>
+    <div class="walk-steps" role="group" aria-label="方法演示步骤">
+      <button type="button" data-step="0" aria-pressed="false">原始输出</button><button type="button" data-step="1" aria-pressed="true">降序排列</button><button type="button" data-step="2" aria-pressed="false">截取求差</button><button type="button" data-step="3" aria-pressed="false">阈值判定</button>
+    </div>
+    <div class="walk-lanes" id="walk-lanes"></div>
+    <div class="walk-foot">
+      <div id="walk-caption" aria-live="polite"></div>
+      <button type="button" id="walk-play" class="button ghost walk-play">播放步骤</button>
+    </div>
   </figure>
 </section>
 <div class="light">
@@ -91,6 +87,7 @@
         <label>保留项 N <output id="n-out" for="n-range">3</output><input id="n-range" type="range" min="2" max="6" step="1" value="3"></label>
         <label>接受阈值 λ <output id="cut-out" for="cut-range">3.5</output><input id="cut-range" type="range" min="0" max="8" step=".1" value="3.5"></label>
         <button id="play" class="button small" type="button">播放 N 变化</button>
+        <button id="reverse" class="button small action-replay" type="button">演示排序逆转</button>
       </div>
       <div class="chart-grid">
         <div class="plot-box"><h3>样本 A 与 B 的排序 logits</h3><div id="rank-chart"></div><div class="plot-legend"><span class="key a">A</span><span class="key b">B</span><span>浅色表示未保留项</span></div></div>
@@ -101,6 +98,7 @@
         <div><div class="sample-title"><strong class="key b">样本 B</strong><span id="b-label"></span></div><p id="b-arith" class="arith"></p><p id="b-aux" class="aux"></p></div>
       </div>
       <p class="lesson" id="lesson"></p>
+      <p class="labs-meta">可切换向量对、单独调节阈值，或播放从 N = 3 到 N = 6 的对照。</p>
     </div>
   </div>
 </section>
@@ -110,6 +108,20 @@
   <div class="select-callout">
     <div><h3>目标项如何化简</h3><p>论文最大化两组样本平均接受分数之差。令 μ<sub>N</sub> 为第 2 至第 N 项的均值。展开后，平均最大 logit 的组间差与 N 无关，选 N 只需比较 μ<sub>N</sub> 的均值差。</p></div>
     <div class="formula" aria-label="论文式十，选择使代理 OOD 的均值减 ID 的均值最大的 N">N* = argmax<sub>N</sub> [ E<sub>代理 OOD</sub> μ<sub>N</sub> − E<sub>ID</sub> μ<sub>N</sub> ]<small>依据论文式 (9) 与式 (10)</small></div>
+  </div>
+
+  <div class="proxy-panel" id="proxy-panel">
+    <div class="proxy-head">
+      <div><h3>切换代理分布，观察 N* 怎么变</h3><p>每组有两个构造向量。柱高为平均 μ<sub>N</sub> 的组间差，虚线框标出使差值最大的候选 N。</p></div>
+      <label for="proxy-set">代理 OOD 形状
+        <select id="proxy-set"><option value="near">前几名接近，尾部偏低</option><option value="broad">尾部也保持较高</option></select>
+      </label>
+    </div>
+    <div class="proxy-body">
+      <div id="proxy-bars" class="proxy-bars" role="group" aria-label="选择候选 N，查看两组均值"></div>
+      <div id="proxy-detail" class="proxy-detail" aria-live="polite"></div>
+    </div>
+    <details class="proxy-values"><summary>查看用于计算的完整向量</summary><div id="proxy-values"></div></details>
   </div>
   <p class="note">代理样本影响 N 的选择。实际部署还须校准接受阈值。若新的 OOD 与代理分布差异较大，应重新评估误收率。</p>
 </section>
@@ -127,7 +139,7 @@
       </tbody>
     </table></div>
     <p class="note">pp 为百分点。固定版使用论文的 20% 设定。NINCO 的误收率略升，说明自适应截取的收益与测试分布有关。<a href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf#page=7">查看论文表 1</a></p>
-    <div class="scope"><strong>页面验证范围</strong><p>本课程项目用可手算的向量验证公式、排名逆序与阈值行为。表内基准来自论文。网页无需 GPU、模型权重或数据下载。</p></div>
+    <div class="scope"><strong>页面验证范围</strong><p>本课程项目用可手算的向量验证公式、排名逆序、自适应截取和阈值行为。表内基准来自论文。网页无需 GPU、模型权重或数据下载。</p></div>
   </div>
 </section>
 <section class="frame section references" id="citation">
