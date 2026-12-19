@@ -56,11 +56,27 @@ h3{font-size:1.09rem;line-height:1.4;margin-bottom:.55rem}
 .pipeline li:not(:last-child)::after{content:"";position:absolute;right:-5px;top:50%;height:8px;width:8px;border-top:1px solid #74998a;border-right:1px solid #74998a;background:#e5f2ec;transform:rotate(45deg);z-index:2}
 .pipeline span{color:#436356;font-size:.89rem}
 .explain-grid,.chart-grid,.sample-results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1.15rem}
-.formula-card{padding:1.25rem;background:#fff;border:1px solid var(--border);border-radius:10px}
-.formula-card.accent{border-top:3px solid #11856a}
-.formula{display:block;margin:.85rem 0;padding:.7rem .95rem;border-left:3px solid #188f73;background:#e9f4ef;color:#154a3e;font-family:var(--mono);font-size:.94rem;line-height:1.65;overflow-wrap:anywhere}
-.formula small{display:block;font:400 .83rem/1.5 var(--sans);margin-top:.35rem;color:#48645d}
-.formula.compact{width:fit-content}
+/* Equations use native MathML, including when opened offline. */
+.formula-card{min-width:0;padding:1.3rem;background:white;border:1px solid var(--border);border-radius:12px;display:grid;grid-row:span 4;grid-template-rows:subgrid;row-gap:.75rem}
+.formula-card h3{margin:0}
+.formula-card,.derive,.select-callout{container-type:inline-size}
+math{font-family:"Cambria Math","STIX Two Math","Latin Modern Math",math;letter-spacing:normal}
+p math,h3 math{font-size:1.11em;color:#153e3c}
+.formula{min-width:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;color:#153c3c;background:#eff8f4;border:1px solid #d4eae1;border-radius:10px;padding:1.2rem .35rem;line-height:1.25;font-size:clamp(1rem,6cqi,1.4rem);overflow:auto}
+.formula math{margin:0}
+.aligned{padding-block:1.15rem;display:grid;grid-template-columns:repeat(3,max-content);align-content:center;gap:.75em .27em;min-height:10.6rem}
+.aligned math:nth-child(3n+1){justify-self:end;color:#086b55}
+.aligned math:nth-child(3n){justify-self:start}
+.soft{margin:1rem 0;gap:1.4em}
+.bridge{display:flex;flex-direction:column;align-items:center;color:#08745d;font:500 .83rem/1.4 var(--sans)}
+.bridge:after{content:"⟶";font:1.6rem/1 "Cambria Math",math}
+.objective{align-items:baseline;gap:.45em .25em;font-size:clamp(1rem,4.2cqi,1.37rem)}
+.objective mtext{font:500 .64em var(--sans)}
+.formula small{flex-basis:100%;text-align:center;font:400 .81rem/1.5 var(--sans);margin-top:.35rem;color:#496861}
+@container (max-width:660px){.soft{flex-direction:column;gap:.8rem}.bridge{flex-direction:row;gap:.5rem}.bridge:after{content:"↓";font-size:1.15rem}}
+@container (max-width:368px){.aligned{font-size:clamp(.92rem,5.7cqi,1.25rem);min-height:8.7rem}.objective{flex-direction:column;align-items:center;font-size:clamp(1rem,6.2cqi,1.22rem)}}
+@media(max-width:780px){.explain-grid{grid-template-columns:minmax(0,1fr)}.formula-card{grid-template-rows:auto;grid-row:auto}.select-callout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:480px){.formula-card,.derive,.select-callout{padding:1rem}.formula-card{row-gap:.85rem}}
 .derive{padding:.95rem 1.15rem;margin-top:1.15rem;background:#fff;border:1px solid var(--border);border-radius:10px}
 .derive summary{font-weight:700}
 .derive > p:first-of-type{margin-top:.55rem}
@@ -84,7 +100,7 @@ h3{font-size:1.09rem;line-height:1.4;margin-bottom:.55rem}
 .sample-title{display:flex;justify-content:space-between;align-items:center;gap:.5rem}
 .sample-title span{font-size:.85rem;font-weight:700}
 .accept{color:#0c6f54}.reject{color:#935213}
-.arith{font-family:var(--mono);font-weight:700;font-size:.91rem;overflow-wrap:anywhere;margin:.3rem 0}
+.arith{font-family:"Cambria Math",math;font-variant-numeric:tabular-nums;font-size:1.2rem;overflow-wrap:anywhere;margin:.3rem 0}
 .aux{font-size:.84rem;color:#556a65}
 .lesson{margin-top:.85rem;color:#364c46;font-size:.91rem}
 .select-callout{display:grid;grid-template-columns:.9fr 1.1fr;gap:1.25rem;align-items:center;background:white;border:1px solid var(--border);border-radius:10px;padding:1.15rem}

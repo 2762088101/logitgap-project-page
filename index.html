@@ -8,7 +8,7 @@
 <meta name="color-scheme" content="dark light">
 <title>LogitGap · 分布外检测方法解读</title>
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="main.css?v=2">
+<link rel="stylesheet" href="main.css?v=3">
 <script src="lab.js?v=2" defer></script>
 </head>
 <body>
@@ -59,21 +59,29 @@
   <div class="explain-grid">
     <article class="formula-card">
       <h3>从局部差值到接受分数</h3>
-      <p>给定降序排列的输出 z′，保留前 N 项，设最大值为 m。对第 2 到第 N 项分别做差，再取平均。</p>
-      <div class="formula" aria-label="S N 等于最大 logit 减去第二至第 N 个 logit 的均值">S<sub>N</sub> = <span>1/(N − 1)</span> ∑<sub>j=2</sub><sup>N</sup> (m − z′<sub>j</sub>)<br>= m − mean(z′<sub>2</sub>, …, z′<sub>N</sub>)</div>
-      <p>取 N = K 得到全量版本，取 N = 2 得到前两名之差。分数 S<sub>N</sub> ≥ λ 时判为 ID，也就是接受原分类器预测。</p>
+      <p>将 logits 降序排列，记最大值为 <math><mi>m</mi><mo>=</mo><msubsup><mi>z</mi><mn>1</mn><mo>′</mo></msubsup></math>。计算它与第 2 到第 <math><mi>N</mi></math> 项的差，再取这 <math><mi>N</mi><mo>−</mo><mn>1</mn></math> 个差值的平均值。</p>
+      <div class="formula aligned" role="math" aria-label="接受分数等于前 N 项中第二名至第 N 名与最大值的平均差，也等于最大值减去这几项的均值。">
+        <math display="block"><msub><mi>S</mi><mi>N</mi></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><mn>1</mn></mrow><mrow><mi>N</mi><mo>−</mo><mn>1</mn></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>2</mn></mrow><mi>N</mi></munderover><mspace width="0.18em"/><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mi>j</mi><mo>′</mo></msubsup><mo stretchy="false">)</mo></math>
+        <math display="block"></math><math display="block"><mo>=</mo></math><math display="block"><mi>m</mi><mo>−</mo><mi mathvariant="normal">mean</mi><mspace width=".1em"/><mo stretchy="false">(</mo><msubsup><mi>z</mi><mn>2</mn><mo>′</mo></msubsup><mo>,</mo><mo>…</mo><mo>,</mo><msubsup><mi>z</mi><mi>N</mi><mo>′</mo></msubsup><mo stretchy="false">)</mo></math>
+      </div>
+      <p><math><mi>N</mi><mo>=</mo><mn>2</mn></math> 时，只看前两名的分差。取 <math><mi>N</mi><mo>=</mo><mi>K</mi></math> 时，所有类别都参与计算。若 <math><msub><mi>S</mi><mi>N</mi></msub><mo>≥</mo><mi>λ</mi></math>，就接受原分类器的预测。</p>
     </article>
-    <article class="formula-card accent">
+    <article class="formula-card">
       <h3>逐项增加时会发生什么</h3>
-      <p>第 N + 1 项比已保留的第二至第 N 项都低或相等，所以它与最大值的差不会小于原平均值。</p>
-      <div class="formula" aria-label="相邻两个分数之差的递推式">S<sub>N+1</sub> − S<sub>N</sub><br>= [(m − z′<sub>N+1</sub>) − S<sub>N</sub>] / N ≥ 0</div>
-      <p>单个样本的分数随 N 单调不减。两个样本增加的幅度可以不同，接受分数的相对次序也就可能变化。</p>
+      <p>设新增差值 <math><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow><mo>′</mo></msubsup></math>。由于输出已降序排列，新差值不会小于之前的平均差 <math><msub><mi>S</mi><mi>N</mi></msub></math>。</p>
+      <div class="formula aligned" role="math" aria-label="加入下一项后，分数增量等于新增差值减去原平均差，再除以 N。这个增量非负。">
+        <math display="block"><msub><mi>S</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><mo stretchy="false">(</mo><mi>N</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>S</mi><mi>N</mi></msub><mo>+</mo><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><mrow><mi>N</mi></mrow></mfrac></math>
+        <math display="block"><msub><mi>S</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>S</mi><mi>N</mi></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>S</mi><mi>N</mi></msub></mrow><mrow><mi>N</mi></mrow></mfrac><mstyle mathcolor="#08765c"><mo>≥</mo><mn>0</mn></mstyle></math>
+      </div>
+      <p>随着 <math><mi>N</mi></math> 增大，同一样本的分数只会升高或保持不变。不同样本的增幅可能不同，因此它们的排名可能反转。</p>
     </article>
   </div>
   <details class="derive" open>
     <summary>为什么 Softmax 和 LogitGap 都会用到其余类别</summary>
-    <p>令 d<sub>j</sub> = m − z′<sub>j</sub>，因此 d<sub>1</sub> = 0。将最大值提出后，温度 T 下的最大 Softmax 概率为 1 / ∑ exp(−d<sub>j</sub>/T)。当所有 d<sub>j</sub>/T 足够小时，一阶展开得到</p>
-    <p class="formula compact">p<sub>max</sub>(T) ≈ 1/K + (K − 1)S<sub>K</sub> / (K²T)</p>
+    <p>记 <math><msub><mi>d</mi><mi>j</mi></msub><mo>=</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mi>j</mi><mo>′</mo></msubsup></math>，所以 <math><msub><mi>d</mi><mn>1</mn></msub><mo>=</mo><mn>0</mn></math>。从 Softmax 的分子和分母中约去最大项，就能用差值表示最大概率。当所有 <math><msub><mi>d</mi><mi>j</mi></msub><mo>/</mo><mi>T</mi></math> 都足够小时，可以对指数函数作一阶展开。</p>
+    <div class="formula soft" role="math" aria-label="最大 Softmax 概率的精确式和一阶近似">
+        <math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mi>K</mi></munderover><mi>exp</mi><mrow><mo>(</mo><mo>−</mo><mfrac><mrow><msub><mi>d</mi><mi>j</mi></msub></mrow><mrow><mi>T</mi></mrow></mfrac><mo>)</mo></mrow></mrow></mfrac></math><span class="bridge">一阶近似</span><math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>≈</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>K</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>S</mi><mi>K</mi></msub></mrow><mrow><msup><mi>K</mi><mn>2</mn></msup><mi>T</mi></mrow></mfrac></math>
+      </div>
     <p>这个近似把两种分数联系起来，也给出适用条件。固定温度的 Softmax 仍按指数重新分配各差值的权重，LogitGap 则对保留的差值取算术平均。</p>
   </details>
 </section>
@@ -106,13 +114,15 @@
   <div class="section-intro"><p class="eyebrow">自适应截取</p><h2>选择 N 时，让候选值在验证阶段比较</h2>
   <p>论文的固定版本把截取规模设为类别数的 20%。LogitGap* 则用少量 ID 验证输入，并对 ID 特征做插值与噪声扰动，构造代理 OOD。两个集合均经过同一分类头。</p></div>
   <div class="select-callout">
-    <div><h3>目标项如何化简</h3><p>论文最大化两组样本平均接受分数之差。令 μ<sub>N</sub> 为第 2 至第 N 项的均值。展开后，平均最大 logit 的组间差与 N 无关，选 N 只需比较 μ<sub>N</sub> 的均值差。</p></div>
-    <div class="formula" aria-label="论文式十，选择使代理 OOD 的均值减 ID 的均值最大的 N">N* = argmax<sub>N</sub> [ E<sub>代理 OOD</sub> μ<sub>N</sub> − E<sub>ID</sub> μ<sub>N</sub> ]<small>依据论文式 (9) 与式 (10)</small></div>
+    <div><h3>目标项如何化简</h3><p>论文最大化两组样本平均接受分数之差。令 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 为第 2 至第 N 项的均值。展开后，平均最大 logit 的组间差与 N 无关，选 N 只需比较 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 的均值差。</p></div>
+    <div class="formula objective" role="math" aria-label="选择使代理 OOD 的均值减去 ID 的均值最大的 N">
+        <math display="block"><msup><mi>N</mi><mo>∗</mo></msup><mo>=</mo><munder><mrow><mi>arg</mi><mspace width="0.16em"/><mi>max</mi></mrow><mi>N</mi></munder></math><math display="block"><mo>(</mo><msub><mi>𝔼</mi><mtext>代理 OOD</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>−</mo><msub><mi>𝔼</mi><mtext>ID</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>)</mo></math><small>依据论文式 (9) 与式 (10)</small>
+      </div>
   </div>
 
   <div class="proxy-panel" id="proxy-panel">
     <div class="proxy-head">
-      <div><h3>切换代理分布，观察 N* 怎么变</h3><p>每组有两个构造向量。柱高为平均 μ<sub>N</sub> 的组间差，虚线框标出使差值最大的候选 N。</p></div>
+      <div><h3>切换代理分布，观察 <math><msup><mi>N</mi><mo>∗</mo></msup></math> 怎么变</h3><p>每组有两个构造向量。柱高为平均 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 的组间差，虚线框标出使差值最大的候选 N。</p></div>
       <label for="proxy-set">代理 OOD 形状
         <select id="proxy-set"><option value="near">前几名接近，尾部偏低</option><option value="broad">尾部也保持较高</option></select>
       </label>
