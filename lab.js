@@ -1,17 +1,16 @@
-
 "use strict";
 const variants = {
   tail: {
     a: [8, 4, 3, 2, 1, 0], b: [8, 7, 6, 1, -2, -5],
-    lesson: "当 N = 3，A 得 4.5，B 得 1.5。放到 N = 6，B 的极低尾部把它抬到 6.6，超过 A 的 6.0。用固定示意阈值比较时，增大 N 也可能让更多输入被接受。",
+    lesson: "At N = 3, A leads 4.5 to 1.5. At N = 6, the low scores in B’s tail push its gap to 6.6, past A’s 6.0. With a fixed threshold, both samples may now pass.",
   },
   flat: {
     a: [8, 4, 3, 2, 1, 0], b: [8, 7, 6, 5, 4, 3],
-    lesson: "两组最大 logit 都是 8。A 的第二名离最大值更远，且在每个 N 下都有更大的 LogitGap。",
+    lesson: "Both peaks are 8. The runner-up in A sits further below the winner. A keeps the larger gap at every N.",
   },
   shift: {
     a: [8, 4, 3, 2, 1, 0], b: [10, 6, 5, 4, 3, 2],
-    lesson: "B 的每个 logit 都比 A 高 2。最大 logit 随之移动，LogitGap 与最大 Softmax 概率在所有 N 下保持原值。",
+    lesson: "Adding 2 to every logit raises the maximum by 2. LogitGap and maximum softmax probability stay the same.",
   },
 };
 
@@ -84,7 +83,7 @@ function initLab() {
       }
       inner += label(x(i), B + 19, rank, "middle");
     });
-    el("rank-chart").innerHTML = svg(inner, "样本 A 与 B 的排序 logits，当前仅保留前 " + n + " 项");
+    el("rank-chart").innerHTML = svg(inner, "Ranked logits for A and B. Only the top " + n + " count.");
   }
 
   function drawTraces(pair, n, threshold) {
@@ -102,7 +101,7 @@ function initLab() {
       xy.forEach(([px,py], i) => { inner += point(px,py,color,steps[i]===n ? 5.8 : 3.4); });
     }
     steps.forEach(value => { inner += label(x(value), B+19, value, "middle"); });
-    el("score-chart").innerHTML = svg(inner, "样本 A 与 B 的分数随 N 变化，接受阈值为 " + threshold);
+    el("score-chart").innerHTML = svg(inner, "Mean gap for A and B across N with a threshold of " + threshold);
   }
 
   function showSample(prefix, logits, n, threshold) {
@@ -112,9 +111,9 @@ function initLab() {
     const passes = accepted(score, threshold);
     const state = el(prefix + "-label");
     state.className = passes ? "accept" : "reject";
-    state.textContent = passes ? "接受 · 判为 ID" : "拒绝 · 标记 OOD";
+    state.textContent = passes ? "Accept · ID" : "Reject · OOD";
     el(prefix + "-arith").textContent = numbers(r[0]) + " − " + numbers(mean) + " = " + numbers(score);
-    el(prefix + "-aux").textContent = "最大 logit " + r[0].toFixed(1) + "　最大 Softmax " + (100*msp(r)).toFixed(1) + "%";
+    el(prefix + "-aux").textContent = "Max logit " + r[0].toFixed(1) + "  ·  Max softmax " + (100*msp(r)).toFixed(1) + "%";
   }
 
   function render() {
@@ -132,11 +131,11 @@ function initLab() {
   function stopPlayback() {
     if (timer !== null) window.clearInterval(timer);
     timer = null;
-    play.textContent = "播放 N 变化";
+    play.textContent = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "Next N" : "Sweep N";
   }
   scenario.addEventListener("change", () => {stopPlayback(); render();});
   nRange.addEventListener("input", () => {stopPlayback(); render();});
-  cutRange.addEventListener("input", render);
+  cutRange.addEventListener("input", () => {stopPlayback(); render();});
 
   el("reverse").addEventListener("click", () => {
     stopPlayback();
@@ -144,18 +143,18 @@ function initLab() {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const showEnd = Number(nRange.value) !== 6;
       nRange.value = showEnd ? "6" : "3";
-      cutRange.value = showEnd ? "6.3" : "3.5";
+
       render();
       return;
     }
     nRange.value = "3";
-    cutRange.value = "3.5";
+
     render();
+    play.textContent = "Pause";
     timer = window.setInterval(() => {
       const next = Number(nRange.value) + 1;
       nRange.value = String(next);
       if (next === 6) {
-        cutRange.value = "6.3";
         stopPlayback();
       }
       render();
@@ -172,19 +171,18 @@ function initLab() {
     }
     nRange.value = nRange.min;
     render();
-    play.textContent = "暂停";
+    play.textContent = "Pause";
     timer = window.setInterval(() => {
       nRange.value = String(Number(nRange.value) + 1);
       render();
       if (Number(nRange.value) === end) stopPlayback();
     }, 690);
   });
+  stopPlayback();
   render();
 }
 
 if (typeof document !== "undefined") initLab();
-
-
 
 const proxyData = {
   id: [[8,4,3,2,1,0],[8,5,4,2,1,0]],
@@ -218,7 +216,7 @@ function initWalkthrough() {
     title.className="walk-lane-head";
     const name=document.createElement("strong");
     name.className="key "+key;
-    name.textContent="样本 "+key.toUpperCase();
+    name.textContent="Sample "+key.toUpperCase();
     const output=document.createElement("output");
     title.append(name,output);
     const track=document.createElement("div");
@@ -240,10 +238,10 @@ function initWalkthrough() {
     return {output,values,chips};
   });
   const captions=[
-    "按原类别顺序读取六个 logits。两组的最高值都是 8。",
-    "按数值降序重排。A 的第一、二名相差 4，B 只相差 1。",
-    "保留前 3 项。用最大值减去第 2、3 项的均值，A 得 4.5，B 得 1.5。",
-    "在示意阈值 λ = 3.5 下，A 的分数达到阈值，B 的分数低于阈值。",
+    "Read the six class scores in their original order. Both samples peak at 8.",
+    "After sorting, the top two scores differ by 4 for A and 1 for B.",
+    "Subtract the mean of ranks 2 and 3 from the maximum. A scores 4.5 and B scores 1.5.",
+    "With a threshold of 3.5, A passes and B falls short. The classifier abstains on B.",
   ];
   let current=1, auto=null;
   function show(step) {
@@ -256,27 +254,27 @@ function initWalkthrough() {
         "max = " + Math.max(...values),
         "max = " + Math.max(...values),
         "S₃ = " + score.toFixed(1),
-        accepted(score,threshold) ? "接受 · ID" : "拒绝 · OOD"
+        accepted(score,threshold) ? "Accept · ID" : "Reject · OOD"
       ][step];
       for (const {chip,rank,index} of chips) {
         chip.style.setProperty("--shift",step===0 ? index : rank);
         chip.classList.toggle("ignored",step>=2 && rank>=n);
         chip.classList.toggle("winner",step>0 && rank===0);
-        chip.querySelector("small").textContent=step===0 ? "类别 "+String.fromCharCode(65+index) : "#"+(rank+1);
+        chip.querySelector("small").textContent=step===0 ? "Class "+String.fromCharCode(65+index) : "#"+(rank+1);
       }
     }
   }
   function stop() {
     if (auto!==null) clearInterval(auto);
     auto=null;
-    play.textContent=reduced.matches ? "下一步" : "播放步骤";
+    play.textContent=reduced.matches ? "Next step" : "Play steps";
   }
   steps.forEach((button,index)=>button.addEventListener("click",()=>{stop(); show(index);}));
   play.addEventListener("click",()=>{
     if (reduced.matches) {show((current+1)%steps.length);return;}
     if(auto!==null){stop();return;}
     show(0);
-    play.textContent="暂停步骤";
+    play.textContent="Pause";
     auto=setInterval(()=>{
       show(current+1);
       if(current===steps.length-1) stop();
@@ -308,8 +306,8 @@ function initProxyDemo() {
   function show(n) {
     buttons.forEach((button,i)=>button.setAttribute("aria-pressed",String(n===i+2)));
     const selected=points[n-2];
-    const verdict=n===best ? "当前候选使差值最大。" : "本组代理对应的最大差值出现在 N = "+best+"。";
-    detail.innerHTML="<strong>N = "+n+"，组间差 "+selected.difference.toFixed(2)+"</strong><p>代理 OOD 平均 μ<sub>N</sub> "+selected.other.toFixed(2)+"<br>ID 平均 μ<sub>N</sub> "+selected.known.toFixed(2)+"</p><p>"+verdict+"</p>";
+    const verdict=n===best ? "This N gives the largest difference." : "The largest difference occurs at N = "+best+".";
+    detail.innerHTML="<strong>N = "+n+" · Difference "+selected.difference.toFixed(2)+"</strong><p>Proxy OOD mean μ<sub>N</sub> = "+selected.other.toFixed(2)+"<br>ID mean μ<sub>N</sub> = "+selected.known.toFixed(2)+"</p><p>"+verdict+"</p>";
   }
   function refresh() {
     const proxy=proxyData[selector.value];
@@ -319,15 +317,15 @@ function initProxyDemo() {
       const choice=buttons[i], column=choice.querySelector(".proxy-column");
       choice.querySelector(".proxy-score").textContent=difference.toFixed(2);
       choice.classList.toggle("best",n===best);
-      choice.setAttribute("aria-label","N 等于 "+n+"，组间差 "+difference.toFixed(2)+(n===best ? "，最优":""));
+      choice.setAttribute("aria-label","N = "+n+", difference "+difference.toFixed(2)+(n===best ? ", best":""));
       column.style.bottom=Math.min(proportion(0),proportion(difference))+"%";
       column.style.height=Math.max(1,Math.abs(proportion(0)-proportion(difference)))+"%";
       column.classList.toggle("negative",difference<0);
     });
     values.replaceChildren();
-    for (const [name,rows] of [["ID",proxyData.id],["代理 OOD",proxy]]) {
+    for (const [name,rows] of [["ID",proxyData.id],["Proxy OOD",proxy]]) {
       const p=document.createElement("p");
-      p.textContent=name+"　"+rows.map(row=>"["+row.join(", ")+"]").join("　");
+      p.textContent=name+"  "+rows.map(row=>"["+row.join(", ")+"]").join("  ");
       values.append(p);
     }
     show(best);

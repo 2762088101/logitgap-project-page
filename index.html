@@ -1,165 +1,211 @@
-
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="NeurIPS 2025 LogitGap 论文解读。用可操作的排名图、公式和反例理解后置分布外检测。">
-<meta name="color-scheme" content="dark light">
-<title>LogitGap · 分布外检测方法解读</title>
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="main.css?v=3">
-<script src="lab.js?v=2" defer></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Explore LogitGap for out-of-distribution detection with an interactive walkthrough, a reproducible handwritten-digit experiment and the NeurIPS 2025 results.">
+  <title>LogitGap | When should a classifier abstain?</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="main.css">
+  <script src="lab.js" defer></script>
+  <script src="digits.js" defer></script>
+  <script src="results.js" defer></script>
 </head>
 <body>
-<a class="skip" href="#main">跳到正文</a>
+<a class="skip" href="#main">Skip to main content</a>
 <header class="top">
   <div class="frame nav">
     <a class="wordmark" href="#main"><img src="icon.svg" alt="" width="30" height="30">LogitGap</a>
-    <nav aria-label="页面导航">
-      <a href="#method">方法</a><a href="#lab">交互</a><a href="#selection">自适应 N</a><a href="#evidence">结果</a>
+    <nav aria-label="Sections">
+      <a href="#method">Method</a><a href="#lab"><span>Interactive </span>Lab</a><a href="#selection">Adaptive N</a><a href="#experiment">Experiment</a><a href="#evidence"><span>Paper </span>Results</a>
     </nav>
-    <a class="nav-paper" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">论文原文</a>
+    <a class="nav-paper" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">Paper ↗</a>
   </div>
 </header>
 <main id="main">
 <section class="hero frame" aria-labelledby="hero-title">
   <div class="intro">
-    <p class="tag">NEURIPS 2025 <span>课程论文解读</span></p>
-    <h1 id="hero-title">分类器何时<br>应该<span>拒绝</span>？</h1>
-    <p class="paper-title" lang="en">Revisiting Logit Distributions for Reliable Out-of-Distribution Detection</p>
-    <p class="hero-copy">从最大 logit 与其余类别的距离出发，理解一个无需重新训练分类器的分布外检测方法。</p>
+    <p class="tag">NEURIPS 2025 <span>Interactive paper guide</span></p>
+    <h1 id="hero-title">When should a classifier <span>abstain?</span></h1>
+    <p class="hero-copy">Two inputs can share the same top score. The gap to the other classes can reveal which prediction to trust.</p>
     <div class="actions">
-      <a class="button primary" href="#lab">打开交互演示</a>
-      <a class="button ghost" href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf">阅读论文 PDF</a>
+      <a class="button primary" href="#lab">Try the lab <span aria-hidden="true">↓</span></a>
+      <a class="button ghost" href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf">Read the paper ↗</a>
     </div>
+    <p class="paper-title"><cite>Revisiting Logit Distributions for Reliable Out-of-Distribution Detection</cite><br>Liang et al., NeurIPS 2025</p>
   </div>
   <figure class="hero-visual walkthrough" aria-labelledby="walk-title">
-    <div class="hero-plot-title"><strong id="walk-title">从 logits 到拒识</strong><span>构造样例</span></div>
-    <div class="walk-steps" role="group" aria-label="方法演示步骤">
-      <button type="button" data-step="0" aria-pressed="false">原始输出</button><button type="button" data-step="1" aria-pressed="true">降序排列</button><button type="button" data-step="2" aria-pressed="false">截取求差</button><button type="button" data-step="3" aria-pressed="false">阈值判定</button>
+    <div class="hero-plot-title"><strong id="walk-title">From logits to a decision</strong><span>Synthetic example</span></div>
+    <div class="walk-steps" role="group" aria-label="Walkthrough steps">
+      <button type="button" data-step="0" aria-pressed="false">Raw logits</button>
+      <button type="button" data-step="1" aria-pressed="true">Sort</button>
+      <button type="button" data-step="2" aria-pressed="false">Top 3</button>
+      <button type="button" data-step="3" aria-pressed="false">Decide</button>
     </div>
     <div class="walk-lanes" id="walk-lanes"></div>
-    <div class="walk-foot">
-      <div id="walk-caption" aria-live="polite"></div>
-      <button type="button" id="walk-play" class="button ghost walk-play">播放步骤</button>
-    </div>
+    <div class="walk-foot"><div id="walk-caption" aria-live="polite"></div>
+      <button type="button" id="walk-play" class="button ghost walk-play">Play steps</button></div>
   </figure>
 </section>
 <div class="light">
 <section class="frame section" id="method" aria-labelledby="method-title">
-  <div class="section-intro"><p class="eyebrow">方法拆解</p><h2 id="method-title">让分类器多做一次接受判断</h2>
-  <p>分类器总会给出最高分的已知类别。输入来自训练分布之外时，这个排名依然存在。LogitGap 从完整输出中提取一个额外的接受分数。</p></div>
-  <ol class="pipeline" aria-label="后置检测流程图">
-    <li><strong>输入</strong><span>提交测试图像</span></li>
-    <li><strong>固定分类器</strong><span>输出 K 个 logits</span></li>
-    <li><strong>计算 LogitGap</strong><span>按名次截取并求平均差</span></li>
-    <li><strong>应用阈值</strong><span>接受预测或标记 OOD</span></li>
+  <div class="section-intro">
+    <p class="eyebrow">01 / Method</p>
+    <h2 id="method-title">A winning class can still be a bad fit</h2>
+    <p>A classifier trained on digits 0–5 must pick one of those six classes even when it sees a 9. Digits 0–5 are in distribution (ID). The unseen 9 is out of distribution (OOD). LogitGap uses the raw class scores, or logits, to decide whether to accept the prediction.</p>
+  </div>
+  <ol class="pipeline" aria-label="Post-hoc detection pipeline">
+    <li><strong>Input</strong><span>Pass an image to the model.</span></li>
+    <li><strong>Frozen classifier</strong><span>Read all K logits before softmax.</span></li>
+    <li><strong>LogitGap</strong><span>Average the gaps to ranks 2–N.</span></li>
+    <li><strong>Decision</strong><span>Accept if S<sub>N</sub> ≥ λ. Otherwise flag OOD.</span></li>
   </ol>
   <div class="explain-grid">
     <article class="formula-card">
-      <h3>从局部差值到接受分数</h3>
-      <p>将 logits 降序排列，记最大值为 <math><mi>m</mi><mo>=</mo><msubsup><mi>z</mi><mn>1</mn><mo>′</mo></msubsup></math>。计算它与第 2 到第 <math><mi>N</mi></math> 项的差，再取这 <math><mi>N</mi><mo>−</mo><mn>1</mn></math> 个差值的平均值。</p>
-      <div class="formula aligned" role="math" aria-label="接受分数等于前 N 项中第二名至第 N 名与最大值的平均差，也等于最大值减去这几项的均值。">
+      <h3>How far ahead is the winner?</h3>
+      <p>Sort the logits from largest to smallest and call the maximum <i>m</i>. Subtract the mean of the next <i>N</i> − 1 logits from <i>m</i>. This is the mean gap to those competitors.</p>
+      <div class="formula aligned" role="math" aria-label="Mean distance from the maximum to ranks two through N">
         <math display="block"><msub><mi>S</mi><mi>N</mi></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><mn>1</mn></mrow><mrow><mi>N</mi><mo>−</mo><mn>1</mn></mrow></mfrac><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>2</mn></mrow><mi>N</mi></munderover><mspace width="0.18em"/><mo stretchy="false">(</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mi>j</mi><mo>′</mo></msubsup><mo stretchy="false">)</mo></math>
         <math display="block"></math><math display="block"><mo>=</mo></math><math display="block"><mi>m</mi><mo>−</mo><mi mathvariant="normal">mean</mi><mspace width=".1em"/><mo stretchy="false">(</mo><msubsup><mi>z</mi><mn>2</mn><mo>′</mo></msubsup><mo>,</mo><mo>…</mo><mo>,</mo><msubsup><mi>z</mi><mi>N</mi><mo>′</mo></msubsup><mo stretchy="false">)</mo></math>
       </div>
-      <p><math><mi>N</mi><mo>=</mo><mn>2</mn></math> 时，只看前两名的分差。取 <math><mi>N</mi><mo>=</mo><mi>K</mi></math> 时，所有类别都参与计算。若 <math><msub><mi>S</mi><mi>N</mi></msub><mo>≥</mo><mi>λ</mi></math>，就接受原分类器的预测。</p>
+      <p>At <i>N</i> = 2, only the runner-up matters. At <i>N</i> = <i>K</i>, every class contributes. For [8, 4, 3], the score is 8 − (4 + 3) / 2 = <strong>4.5</strong>.</p>
     </article>
     <article class="formula-card">
-      <h3>逐项增加时会发生什么</h3>
-      <p>设新增差值 <math><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>=</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow><mo>′</mo></msubsup></math>。由于输出已降序排列，新差值不会小于之前的平均差 <math><msub><mi>S</mi><mi>N</mi></msub></math>。</p>
-      <div class="formula aligned" role="math" aria-label="加入下一项后，分数增量等于新增差值减去原平均差，再除以 N。这个增量非负。">
+      <h3>Why can the ranking flip?</h3>
+      <p>The next gap, <i>d</i><sub>N+1</sub>, measures the distance from the winner to the next logit. Sorting guarantees that this gap is at least as large as the previous average.</p>
+      <div class="formula aligned" role="math" aria-label="The increase from adding rank N plus one is nonnegative">
         <math display="block"><msub><mi>S</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><mo stretchy="false">(</mo><mi>N</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>S</mi><mi>N</mi></msub><mo>+</mo><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub></mrow><mrow><mi>N</mi></mrow></mfrac></math>
         <math display="block"><msub><mi>S</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>S</mi><mi>N</mi></msub></math><math display="block"><mo>=</mo></math><math display="block"><mfrac><mrow><msub><mi>d</mi><mrow><mi>N</mi><mo>+</mo><mn>1</mn></mrow></msub><mo>−</mo><msub><mi>S</mi><mi>N</mi></msub></mrow><mrow><mi>N</mi></mrow></mfrac><mstyle mathcolor="#08765c"><mo>≥</mo><mn>0</mn></mstyle></math>
       </div>
-      <p>随着 <math><mi>N</mi></math> 增大，同一样本的分数只会升高或保持不变。不同样本的增幅可能不同，因此它们的排名可能反转。</p>
+      <p>Each score can only rise or stay flat as <i>N</i> grows. An input with unusually low logits near the end can gain more than another input and overtake it.</p>
     </article>
   </div>
-  <details class="derive" open>
-    <summary>为什么 Softmax 和 LogitGap 都会用到其余类别</summary>
-    <p>记 <math><msub><mi>d</mi><mi>j</mi></msub><mo>=</mo><mi>m</mi><mo>−</mo><msubsup><mi>z</mi><mi>j</mi><mo>′</mo></msubsup></math>，所以 <math><msub><mi>d</mi><mn>1</mn></msub><mo>=</mo><mn>0</mn></math>。从 Softmax 的分子和分母中约去最大项，就能用差值表示最大概率。当所有 <math><msub><mi>d</mi><mi>j</mi></msub><mo>/</mo><mi>T</mi></math> 都足够小时，可以对指数函数作一阶展开。</p>
-    <div class="formula soft" role="math" aria-label="最大 Softmax 概率的精确式和一阶近似">
-        <math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mi>K</mi></munderover><mi>exp</mi><mrow><mo>(</mo><mo>−</mo><mfrac><mrow><msub><mi>d</mi><mi>j</mi></msub></mrow><mrow><mi>T</mi></mrow></mfrac><mo>)</mo></mrow></mrow></mfrac></math><span class="bridge">一阶近似</span><math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>≈</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>K</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>S</mi><mi>K</mi></msub></mrow><mrow><msup><mi>K</mi><mn>2</mn></msup><mi>T</mi></mrow></mfrac></math>
+  <details class="derive">
+    <summary>How does LogitGap relate to maximum softmax probability?</summary>
+    <p>Write each gap as <i>d</i><sub>j</sub> = <i>m</i> − <i>z</i>′<sub>j</sub>. Dividing the numerator and denominator by exp(<i>m</i>/<i>T</i>) gives the exact expression on the left. If every gap is small relative to the temperature <i>T</i>, expanding the exponential and the reciprocal gives the approximation.</p>
+    <div class="formula soft" role="math" aria-label="Exact maximum softmax probability and its first-order approximation">
+        <math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>=</mo><mfrac><mrow><mn>1</mn></mrow><mrow><munderover><mo>∑</mo><mrow><mi>j</mi><mo>=</mo><mn>1</mn></mrow><mi>K</mi></munderover><mi>exp</mi><mrow><mo>(</mo><mo>−</mo><mfrac><mrow><msub><mi>d</mi><mi>j</mi></msub></mrow><mrow><mi>T</mi></mrow></mfrac><mo>)</mo></mrow></mrow></mfrac></math><span class="bridge">First-order expansion</span><math display="block"><msub><mi>p</mi><mi>max</mi></msub><mo stretchy="false">(</mo><mi>T</mi><mo stretchy="false">)</mo><mo>≈</mo><mfrac><mrow><mn>1</mn></mrow><mrow><mi>K</mi></mrow></mfrac><mo>+</mo><mfrac><mrow><mo stretchy="false">(</mo><mi>K</mi><mo>−</mo><mn>1</mn><mo stretchy="false">)</mo><msub><mi>S</mi><mi>K</mi></msub></mrow><mrow><msup><mi>K</mi><mn>2</mn></msup><mi>T</mi></mrow></mfrac></math>
       </div>
-    <p>这个近似把两种分数联系起来，也给出适用条件。固定温度的 Softmax 仍按指数重新分配各差值的权重，LogitGap 则对保留的差值取算术平均。</p>
+    <p>The first-order term depends on the full gap score. At lower temperatures, the exponential weights favor logits close to the maximum. LogitGap weights all retained gaps equally.</p>
   </details>
 </section>
 <section class="lab-band" id="lab" aria-labelledby="lab-title">
   <div class="frame section">
-    <div class="section-intro"><p class="eyebrow">交互演示</p><h2 id="lab-title">尾部 logits 可以改变排序</h2>
-    <p>拖动 N 或播放截取过程。图中保留项、平均差与阈值判定会一起更新。以下 6 维向量均为构造样例。</p></div>
+    <div class="section-intro">
+      <p class="eyebrow">02 / Interactive lab</p><h2 id="lab-title">Watch the two scores trade places</h2>
+      <p>Change the number of retained logits, <i>N</i>, or move the acceptance threshold, λ. These six-class examples use constructed vectors so you can check the arithmetic by hand.</p>
+    </div>
     <div class="lab-panel">
       <div class="lab-controls">
-        <label>向量对<select id="scenario"><option value="tail">极低尾部导致逆序</option><option value="flat">最大值相同、峰形不同</option><option value="shift">共同平移检验</option></select></label>
-        <label>保留项 N <output id="n-out" for="n-range">3</output><input id="n-range" type="range" min="2" max="6" step="1" value="3"></label>
-        <label>接受阈值 λ <output id="cut-out" for="cut-range">3.5</output><input id="cut-range" type="range" min="0" max="8" step=".1" value="3.5"></label>
-        <button id="play" class="button small" type="button">播放 N 变化</button>
-        <button id="reverse" class="button small action-replay" type="button">演示排序逆转</button>
+        <label>Example<select id="scenario"><option value="tail">Low tail, reversed ranking</option><option value="flat">Same peak, different gaps</option><option value="shift">Add 2 to every logit</option></select></label>
+        <label>Top N <output id="n-out" for="n-range">3</output><input id="n-range" type="range" min="2" max="6" step="1" value="3"></label>
+        <label>Threshold λ <output id="cut-out" for="cut-range">3.5</output><input id="cut-range" type="range" min="0" max="8" step=".1" value="3.5"></label>
+        <button id="play" class="button small" type="button">Sweep N</button>
+        <button id="reverse" class="button small action-replay" type="button">Show reversal</button>
       </div>
       <div class="chart-grid">
-        <div class="plot-box"><h3>样本 A 与 B 的排序 logits</h3><div id="rank-chart"></div><div class="plot-legend"><span class="key a">A</span><span class="key b">B</span><span>浅色表示未保留项</span></div></div>
-        <div class="plot-box"><h3>各个 N 的分数轨迹</h3><div id="score-chart"></div><div class="plot-legend"><span>横轴 N</span><span>虚线表示阈值</span></div></div>
+        <div class="plot-box"><h3>Logits by rank</h3><div id="rank-chart"></div><div class="plot-legend"><span class="key a">A</span><span class="key b">B</span><span>Faded bars fall outside the top N.</span></div></div>
+        <div class="plot-box"><h3>Mean gap by N</h3><div id="score-chart"></div><div class="plot-legend"><span class="key a">A</span><span class="key b">B</span><span>The gray dashed line marks λ.</span></div></div>
       </div>
       <div class="sample-results" aria-live="polite">
-        <div><div class="sample-title"><strong class="key a">样本 A</strong><span id="a-label"></span></div><p id="a-arith" class="arith"></p><p id="a-aux" class="aux"></p></div>
-        <div><div class="sample-title"><strong class="key b">样本 B</strong><span id="b-label"></span></div><p id="b-arith" class="arith"></p><p id="b-aux" class="aux"></p></div>
+        <div><div class="sample-title"><strong class="key a">Sample A</strong><span id="a-label"></span></div><p id="a-arith" class="arith"></p><p id="a-aux" class="aux"></p></div>
+        <div><div class="sample-title"><strong class="key b">Sample B</strong><span id="b-label"></span></div><p id="b-arith" class="arith"></p><p id="b-aux" class="aux"></p></div>
       </div>
       <p class="lesson" id="lesson"></p>
-      <p class="labs-meta">可切换向量对、单独调节阈值，或播放从 N = 3 到 N = 6 的对照。</p>
+      <p class="labs-meta">The reversal demo keeps λ fixed. A higher score alone does not prove better separation.</p>
     </div>
   </div>
 </section>
-<section class="frame section" id="selection">
-  <div class="section-intro"><p class="eyebrow">自适应截取</p><h2>选择 N 时，让候选值在验证阶段比较</h2>
-  <p>论文的固定版本把截取规模设为类别数的 20%。LogitGap* 则用少量 ID 验证输入，并对 ID 特征做插值与噪声扰动，构造代理 OOD。两个集合均经过同一分类头。</p></div>
+<section class="frame section" id="selection" aria-labelledby="selection-title">
+  <div class="section-intro"><p class="eyebrow">03 / Adaptive N</p><h2 id="selection-title">How many logits should count?</h2>
+    <p>The paper uses 20% of the classes for fixed LogitGap. LogitGap* instead uses up to 100 ID validation samples. It interpolates their features, adds noise and sends the resulting proxy OOD features through the same classification head.</p></div>
   <div class="select-callout">
-    <div><h3>目标项如何化简</h3><p>论文最大化两组样本平均接受分数之差。令 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 为第 2 至第 N 项的均值。展开后，平均最大 logit 的组间差与 N 无关，选 N 只需比较 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 的均值差。</p></div>
-    <div class="formula objective" role="math" aria-label="选择使代理 OOD 的均值减去 ID 的均值最大的 N">
-        <math display="block"><msup><mi>N</mi><mo>∗</mo></msup><mo>=</mo><munder><mrow><mi>arg</mi><mspace width="0.16em"/><mi>max</mi></mrow><mi>N</mi></munder></math><math display="block"><mo>(</mo><msub><mi>𝔼</mi><mtext>代理 OOD</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>−</mo><msub><mi>𝔼</mi><mtext>ID</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>)</mo></math><small>依据论文式 (9) 与式 (10)</small>
+    <div><h3>Choose N on validation data</h3><p>Let μ<sub>N</sub> be the average logit across ranks 2–N. The difference between the groups’ mean maxima stays constant as N changes. Maximizing the ID score advantage therefore reduces to comparing the two means of μ<sub>N</sub>.</p></div>
+    <div class="formula objective" role="math" aria-label="Maximize the mean of the competing logits on proxy OOD minus the corresponding mean on ID">
+        <math display="block"><msup><mi>N</mi><mo>∗</mo></msup><mo>=</mo><munder><mrow><mi>arg</mi><mspace width="0.16em"/><mi>max</mi></mrow><mi>N</mi></munder></math><math display="block"><mo>(</mo><msub><mi>𝔼</mi><mtext>proxy OOD</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>−</mo><msub><mi>𝔼</mi><mtext>ID</mtext></msub><mo stretchy="false">[</mo><msub><mi>μ</mi><mi>N</mi></msub><mo stretchy="false">]</mo><mo>)</mo></math><small>Equations 9 and 10 in the paper</small>
       </div>
   </div>
-
   <div class="proxy-panel" id="proxy-panel">
     <div class="proxy-head">
-      <div><h3>切换代理分布，观察 <math><msup><mi>N</mi><mo>∗</mo></msup></math> 怎么变</h3><p>每组有两个构造向量。柱高为平均 <math><msub><mi>μ</mi><mi>N</mi></msub></math> 的组间差，虚线框标出使差值最大的候选 N。</p></div>
-      <label for="proxy-set">代理 OOD 形状
-        <select id="proxy-set"><option value="near">前几名接近，尾部偏低</option><option value="broad">尾部也保持较高</option></select>
-      </label>
+      <div><h3>Change the proxy and check the selected N</h3><p>Each group contains two synthetic vectors. Select a bar to inspect the difference. The dashed outline marks the largest value.</p></div>
+      <label>Proxy distribution<select id="proxy-set"><option value="near">Close rivals, low tail</option><option value="broad">High tail</option></select></label>
     </div>
     <div class="proxy-body">
-      <div id="proxy-bars" class="proxy-bars" role="group" aria-label="选择候选 N，查看两组均值"></div>
+      <div id="proxy-bars" class="proxy-bars" role="group" aria-label="Choose a candidate N to inspect the group means"></div>
       <div id="proxy-detail" class="proxy-detail" aria-live="polite"></div>
     </div>
-    <details class="proxy-values"><summary>查看用于计算的完整向量</summary><div id="proxy-values"></div></details>
+    <details class="proxy-values"><summary>Inspect the input vectors</summary><div id="proxy-values"></div></details>
   </div>
-  <p class="note">代理样本影响 N 的选择。实际部署还须校准接受阈值。若新的 OOD 与代理分布差异较大，应重新评估误收率。</p>
+  <p class="note">The proxy affects which N wins. Calibrate λ separately on held-out ID data and recheck false accepts if real OOD inputs differ from the proxy.</p>
+</section>
+<section class="experiment-band" id="experiment" aria-labelledby="experiment-title">
+  <div class="frame section">
+    <div class="section-intro"><p class="eyebrow">04 / Our experiment</p>
+      <h2 id="experiment-title">Can a six-class model spot an unseen digit?</h2>
+      <p>We trained a small neural network on 2,297 handwritten digits from 0 to 5. We then tested it on 1,083 familiar digits and 714 unseen digits from 6 to 9. Each method scores the same frozen model outputs. MaxLogit uses the largest raw score. Max softmax uses the largest probability after softmax.</p>
+    </div>
+    <div class="findings">
+      <figure class="runs">
+        <h3>Unseen digits accepted at 95% ID recall</h3>
+        <p>Mean false positive rate (FPR95) across five runs. Lower is better.</p>
+        <div id="run-bars"></div>
+        <figcaption>Lines show ±1 sample standard deviation across training seeds.</figcaption>
+      </figure>
+      <div class="interpret">
+        <h3>Keeping more logits helped on this task</h3>
+        <p>Using all six logits cut the mean false accept rate from <strong>49.02%</strong> at N = 2 to <strong>24.03%</strong> at N = 6. MaxLogit edged ahead at <strong>22.69%</strong>. Its lead of 1.34 percentage points is smaller than the variation across seeds.</p>
+        <p>With just six classes, the lowest scores can still help distinguish unfamiliar digits. This small experiment tests the scoring rule. It does not reproduce the paper’s CLIP benchmark or establish a universal choice of N.</p>
+        <details class="metrics"><summary>Compare FPR95 and AUROC</summary><div id="all-metrics"></div><p>AUROC measures how often a random ID example outscores a random OOD example, counting ties as half. Higher is better.</p></details>
+      </div>
+    </div>
+    <div class="explorer">
+      <div class="explorer-head"><div><h3>Inspect the actual test predictions</h3><p>Seed 0 only. Move the ID recall target to see the trade-off.</p></div>
+        <div class="test-controls">
+          <label>Score<select id="rule"><option value="Gap6">LogitGap, N = 6</option><option value="Gap5">LogitGap, N = 5</option><option value="Gap4">LogitGap, N = 4</option><option value="Gap3">LogitGap, N = 3</option><option value="Gap2">LogitGap, N = 2</option><option value="MSP">Max softmax</option><option value="MaxLogit">MaxLogit</option></select></label>
+          <label>ID recall target <output for="recall" id="target">95%</output><input id="recall" type="range" min="80" max="100" step="1" value="95"></label>
+        </div>
+      </div>
+      <div class="live-grid">
+        <div><div class="readout" aria-live="polite" id="readout"></div><div id="digit-bars"></div></div>
+        <div class="inspect"><div class="sample-head"><label>Inspect<select id="outcome"><option value="fp">False accepts</option><option value="tn">Correct rejections</option><option value="fn">False rejections</option><option value="tp">Accepted ID</option></select></label><button type="button" id="next-digit">Next example →</button></div>
+          <div class="example" id="example" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+    <div class="reproduce">
+      <figure><video controls playsinline preload="none" poster="poster.png" aria-label="Silent video of the handwritten digit experiment, with English text and results"><source src="experiment.mp4" type="video/mp4">Your browser cannot play this video. <a href="experiment.mp4">Download the MP4</a>.</video>
+        <figcaption>Experiment walkthrough, with on-screen explanations. <a href="experiment.mp4" download>Download video</a></figcaption></figure>
+      <div><h3>Reproduce the experiment</h3>
+        <p>We used the official UCI train and test split, with a 64–64–6 ReLU network trained for 40 epochs per seed (0–4). Mean accuracy on known test digits was 97.67%. No unseen class entered training.</p>
+        <p>For each method we used the highest cutoff that retained at least 95% of the ID test set, then counted OOD inputs above or at that cutoff. This defines an evaluation point on the ROC curve. Deployment requires a separate calibration set.</p>
+        <p><a href="experiment.py" download>Python script</a> &nbsp; <a href="metrics.csv" download>All 35 measurements</a> &nbsp; <a href="digits.js" download>Seed 0 logits</a></p>
+        <p class="credit">Data from E. Alpaydin and C. Kaynak, <a href="https://doi.org/10.24432/C50P49">UCI Optical Recognition of Handwritten Digits</a> (1998), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. We encoded the 8 × 8 pixel grids and added model outputs.</p>
+      </div>
+    </div>
+  </div>
 </section>
 <section class="evidence-band" id="evidence" aria-labelledby="evidence-title">
   <div class="frame section">
-    <div class="section-intro"><p class="eyebrow">论文结果</p><h2 id="evidence-title">平均改善，单个数据集仍有取舍</h2>
-    <p>下表从论文表 1 的零样本部分选取 FPR95。模型为 CLIP ViT-B/16，ID 为 ImageNet。FPR95 是接受 95% ID 时，OOD 被误收的比例。</p></div>
-    <div class="table-wrap"><table>
-      <thead><tr><th scope="col">OOD 测试集</th><th scope="col">固定 N</th><th scope="col">自适应 N</th><th scope="col">自适应减固定</th></tr></thead>
+    <div class="section-intro"><p class="eyebrow">05 / Paper results</p><h2 id="evidence-title">Adaptive N helps on two of three datasets</h2>
+    <p>Liang et al. evaluated zero-shot CLIP ViT-B/16 with ImageNet as the ID dataset. Table 1 reports the fraction of OOD inputs accepted when the detector retains 95% of ID inputs (FPR95).</p></div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Paper results, scroll horizontally on narrow screens"><table>
+      <thead><tr><th scope="col">OOD dataset</th><th scope="col">Fixed N</th><th scope="col">Adaptive N</th><th scope="col">Change</th></tr></thead>
       <tbody>
         <tr><th scope="row">NINCO</th><td>76.83%</td><td>77.42%</td><td class="worse">+0.59 pp</td></tr>
         <tr><th scope="row">ImageNet-O</th><td>72.35%</td><td>71.95%</td><td class="better">−0.40 pp</td></tr>
         <tr><th scope="row">ImageNetOOD</th><td>76.37%</td><td>75.40%</td><td class="better">−0.97 pp</td></tr>
-        <tr class="total"><th scope="row">论文报告的平均值</th><td>75.18%</td><td>74.92%</td><td class="better">−0.26 pp</td></tr>
+        <tr class="total"><th scope="row">Reported mean</th><td>75.18%</td><td>74.92%</td><td class="better">−0.26 pp</td></tr>
       </tbody>
     </table></div>
-    <p class="note">pp 为百分点。固定版使用论文的 20% 设定。NINCO 的误收率略升，说明自适应截取的收益与测试分布有关。<a href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf#page=7">查看论文表 1</a></p>
-    <div class="scope"><strong>页面验证范围</strong><p>本课程项目用可手算的向量验证公式、排名逆序、自适应截取和阈值行为。表内基准来自论文。网页无需 GPU、模型权重或数据下载。</p></div>
+    <p class="note">Change is adaptive minus fixed, in percentage points (pp). Lower is better. The mean improves by 0.26 points, but NINCO gets worse. The proxy distribution matters. <a href="https://proceedings.neurips.cc/paper_files/paper/2025/file/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Paper-Conference.pdf#page=7">See Table 1 ↗</a></p>
   </div>
 </section>
 <section class="frame section references" id="citation">
-  <p class="eyebrow">引用</p><h2>论文与作者实现</h2>
-  <p>Jiachen Liang, RuiBing Hou, Minyang Hu, Hong Chang, Shiguang Shan, and Xilin Chen. <cite>Revisiting Logit Distributions for Reliable Out-of-Distribution Detection.</cite> NeurIPS 2025.</p>
-  <div class="actions"><a class="button dark" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">会议论文</a><a class="button outline" href="https://github.com/GIT-LJc/LogitGap">作者代码</a></div>
+  <p class="eyebrow">Reference</p><h2>Paper and implementation</h2>
+  <p>Jiachen Liang, Ruibing Hou, Minyang Hu, Hong Chang, Shiguang Shan, and Xilin Chen. <cite>Revisiting Logit Distributions for Reliable Out-of-Distribution Detection.</cite> NeurIPS 2025.</p>
+  <div class="actions"><a class="button dark" href="https://papers.neurips.cc/paper_files/paper/2025/hash/1ddb4c2ff63e01d8d72e57c5cf2f1b90-Abstract-Conference.html">NeurIPS paper ↗</a><a class="button outline" href="https://github.com/GIT-LJc/LogitGap">Authors’ code ↗</a><a class="button outline" href="https://github.com/2762088101/logitgap-project-page">Original course demo ↗</a></div>
 </section>
 </div>
 </main>
-<footer class="frame footer"><span>深度学习及应用 · 课程 Project Page</span><a href="#main">回到顶部</a></footer>
+<footer class="frame footer"><span>LogitGap / Deep Learning and Applications course project</span><a href="#main">Back to top ↑</a></footer>
 </body></html>
-
-
